@@ -4,6 +4,7 @@ from tkinter import messagebox
 import os
 import json
 from typing import List
+from drop_paths import parse_drop_paths
 #pip install tkinterdnd2
 from tkinterdnd2 import DND_FILES, TkinterDnD
 from tkinter import filedialog
@@ -131,26 +132,33 @@ class FileCombinerApp:
 
     def handle_drop(self, event):
         try:
-            files = event.data
-            # Clean up the file paths
-            if isinstance(files, str):
-                # Remove curly braces and quotes if present
-                files = files.strip('{}').replace('"', '')
-                files = files.split("\n")
+            files = parse_drop_paths(event.data)
+            valid_paths = []
+            invalid_paths = []
 
-            # Clear empty state if this is the first item
-            if len(self.paths) == 0:
+            for file_path in files:
+                if os.path.exists(file_path):
+                    if file_path not in self.paths:
+                        valid_paths.append(file_path)
+                else:
+                    invalid_paths.append(file_path)
+
+            # Clear empty state only when a validated path will be added.
+            if valid_paths and not self.paths:
                 self.listbox.delete(0, tk.END)
                 self.listbox.configure(fg='black')
 
-            for file_path in files:
-                file_path = file_path.strip()
-                if os.path.exists(file_path):
-                    if file_path not in self.paths:
-                        self.paths.append(file_path)
-                        self.listbox.insert(tk.END, file_path)
+            for file_path in valid_paths:
+                self.paths.append(file_path)
+                self.listbox.insert(tk.END, file_path)
 
             self.update_button_states()
+            if invalid_paths:
+                messagebox.showerror(
+                    "Invalid dropped paths",
+                    "These paths do not exist and were not added:\n"
+                    + "\n".join(invalid_paths),
+                )
         except Exception as e:
             messagebox.showerror("Error", f"Error handling drop: {str(e)}")
 
@@ -189,6 +197,16 @@ class FileCombinerApp:
     def create_combined_file(self):
         if not self.paths:
             messagebox.showwarning("Warning", "No files or folders selected!")
+            return
+
+        invalid_paths = [path for path in self.paths if not os.path.exists(path)]
+        if invalid_paths:
+            self.update_button_states()
+            messagebox.showerror(
+                "Unavailable paths",
+                "These paths no longer exist. Remove them before creating the "
+                "combined file:\n" + "\n".join(invalid_paths),
+            )
             return
 
         try:
@@ -230,9 +248,10 @@ class FileCombinerApp:
 
     def update_button_states(self):
         has_items = len(self.paths) > 0
+        has_valid_paths = any(os.path.exists(path) for path in self.paths)
         has_selection = len(self.listbox.curselection()) > 0
 
-        self.create_btn.configure(state='normal' if has_items else 'disabled')
+        self.create_btn.configure(state='normal' if has_valid_paths else 'disabled')
         self.remove_selected_btn.configure(state='normal' if has_selection else 'disabled')
         self.clear_all_btn.configure(state='normal' if has_items else 'disabled')
 
