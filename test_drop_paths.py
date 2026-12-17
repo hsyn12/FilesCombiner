@@ -1,7 +1,9 @@
 import tkinter
+import os
+import tempfile
 import unittest
 
-from drop_paths import parse_drop_paths
+from drop_paths import expand_input_paths, parse_drop_paths
 
 
 class ParseDropPathsTests(unittest.TestCase):
@@ -35,6 +37,34 @@ class ParseDropPathsTests(unittest.TestCase):
     def test_rejects_malformed_tcl_list(self):
         with self.assertRaises(tkinter.TclError):
             parse_drop_paths("{C:/A B/file.txt")
+
+
+class ExpandInputPathsTests(unittest.TestCase):
+    def test_expands_nested_folder_to_files_and_deduplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            nested = os.path.join(directory, "nested")
+            os.mkdir(nested)
+            first_file = os.path.join(directory, "first.txt")
+            second_file = os.path.join(nested, "second.txt")
+            for path in (first_file, second_file):
+                with open(path, "w", encoding="utf-8") as file:
+                    file.write("content")
+
+            files, errors = expand_input_paths([directory, first_file])
+
+            self.assertEqual(files, [first_file, second_file])
+            self.assertEqual(errors, [])
+
+    def test_reports_invalid_paths_and_empty_folders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = os.path.join(directory, "missing")
+            empty = os.path.join(directory, "empty")
+            os.mkdir(empty)
+
+            files, errors = expand_input_paths([missing, empty])
+
+            self.assertEqual(files, [])
+            self.assertEqual(errors, [missing, "{} (contains no files)".format(empty)])
 
 
 if __name__ == "__main__":

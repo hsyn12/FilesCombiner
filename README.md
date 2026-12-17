@@ -9,4 +9,4 @@ On the first launch, the batch file creates a `.venv` folder beside the applicat
 
 On later launches, the existing `.venv` is reused. Pip checks the requirements and only installs or changes packages when needed. If the Python version used by the existing environment is unsupported, delete this project's `.venv` folder and run the batch file again.
 
-The application uses Python's built-in Tkinter plus `tkinterdnd2` for drag-and-drop support. It reads files as text; adding support for a new file type is not part of setup.
+The application uses Python's built-in Tkinter plus `tkinterdnd2` for drag-and-drop support. Drop files or folders onto the list, or use **Add Folder** to choose a folder; folders are expanded recursively and their files are listed individually. **Browse** continues to choose the combined output location. The application reads files as text; adding support for a new file type is not part of setup.
