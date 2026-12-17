@@ -4,6 +4,7 @@ from tkinter import messagebox
 import os
 import json
 from typing import List
+from drop_paths import expand_input_paths, parse_drop_paths
 #pip install tkinterdnd2
 from tkinterdnd2 import DND_FILES, TkinterDnD
 from tkinter import filedialog
@@ -79,22 +80,26 @@ class FileCombinerApp:
         )
         self.remove_selected_btn.grid(row=0, column=0, padx=(0, 10))
 
+        self.add_folder_btn = ttk.Button(
+            self.button_frame, text="Add Folder", command=self.browse_input_folder
+        )
+        self.add_folder_btn.grid(row=0, column=1, padx=10)
+
         self.clear_all_btn = ttk.Button(
             self.button_frame, text="Clear All", command=self.clear_all
         )
-        self.clear_all_btn.grid(row=0, column=1, padx=10)
+        self.clear_all_btn.grid(row=0, column=2, padx=10)
 
         self.create_btn = ttk.Button(
             self.button_frame,
             text="Create Combined File",
             command=self.create_combined_file,
         )
-        self.create_btn.grid(row=0, column=2, padx=(10, 0))
+        self.create_btn.grid(row=0, column=3, padx=(10, 0))
 
         # Center the button frame
-        self.button_frame.grid_columnconfigure(0, weight=1)
-        self.button_frame.grid_columnconfigure(1, weight=1)
-        self.button_frame.grid_columnconfigure(2, weight=1)
+        for column in range(4):
+            self.button_frame.grid_columnconfigure(column, weight=1)
 
         # Configure main grid weights
         self.root.columnconfigure(0, weight=1)
@@ -131,32 +136,59 @@ class FileCombinerApp:
 
     def handle_drop(self, event):
         try:
-            files = event.data
-            # Clean up the file paths
-            if isinstance(files, str):
-                # Remove curly braces and quotes if present
-                files = files.strip('{}').replace('"', '')
-                files = files.split("\n")
-
-            # Clear empty state if this is the first item
-            if len(self.paths) == 0:
-                self.listbox.delete(0, tk.END)
-                self.listbox.configure(fg='black')
-
-            for file_path in files:
-                file_path = file_path.strip()
-                if os.path.exists(file_path):
-                    if file_path not in self.paths:
-                        self.paths.append(file_path)
-                        self.listbox.insert(tk.END, file_path)
-
-            self.update_button_states()
+            dropped_paths = parse_drop_paths(event.data)
         except Exception as e:
+            self.update_button_states()
             messagebox.showerror("Error", f"Error handling drop: {str(e)}")
+            return
+
+        self.add_input_paths(dropped_paths)
+
+    def add_input_paths(self, paths: List[str]):
+        if not paths:
+            self.update_button_states()
+            messagebox.showerror(
+                "Invalid input paths", "No files or folders were provided."
+            )
+            return
+
+        files, invalid_paths = expand_input_paths(paths)
+        existing_paths = {
+            os.path.normcase(os.path.abspath(path)) for path in self.paths
+        }
+        new_paths = []
+        for path in files:
+            key = os.path.normcase(os.path.abspath(path))
+            if key not in existing_paths:
+                existing_paths.add(key)
+                new_paths.append(path)
+
+        if new_paths and not self.paths:
+            self.listbox.delete(0, tk.END)
+            self.listbox.configure(fg='black')
+
+        for file_path in new_paths:
+            self.paths.append(file_path)
+            self.listbox.insert(tk.END, file_path)
+
+        self.update_button_states()
+        if invalid_paths:
+            messagebox.showerror(
+                "Invalid input paths",
+                "These paths could not be added:\n" + "\n".join(invalid_paths),
+            )
 
     def remove_selected(self):
         try:
-            selected_indices = self.listbox.curselection()
+            selected_indices = [
+                index
+                for index in self.listbox.curselection()
+                if 0 <= index < len(self.paths)
+            ]
+            if not selected_indices:
+                self.update_button_states()
+                return
+
             for index in reversed(selected_indices):
                 self.listbox.delete(index)
                 self.paths.pop(index)
@@ -186,9 +218,24 @@ class FileCombinerApp:
             self.save_location_path.config(text=directory)
             self.save_config()
 
+    def browse_input_folder(self):
+        directory = filedialog.askdirectory()
+        if directory:
+            self.add_input_paths([directory])
+
     def create_combined_file(self):
         if not self.paths:
             messagebox.showwarning("Warning", "No files or folders selected!")
+            return
+
+        invalid_paths = [path for path in self.paths if not os.path.isfile(path)]
+        if invalid_paths:
+            self.update_button_states()
+            messagebox.showerror(
+                "Unavailable paths",
+                "These files are no longer available. Remove them before creating the "
+                "combined file:\n" + "\n".join(invalid_paths),
+            )
             return
 
         try:
@@ -230,9 +277,12 @@ class FileCombinerApp:
 
     def update_button_states(self):
         has_items = len(self.paths) > 0
-        has_selection = len(self.listbox.curselection()) > 0
+        has_valid_paths = any(os.path.isfile(path) for path in self.paths)
+        has_selection = any(
+            0 <= index < len(self.paths) for index in self.listbox.curselection()
+        )
 
-        self.create_btn.configure(state='normal' if has_items else 'disabled')
+        self.create_btn.configure(state='normal' if has_valid_paths else 'disabled')
         self.remove_selected_btn.configure(state='normal' if has_selection else 'disabled')
         self.clear_all_btn.configure(state='normal' if has_items else 'disabled')
 
